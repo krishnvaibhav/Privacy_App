@@ -1,26 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  /* Health & Service Theme - Light Mode Default */
+  --foreground-rgb: 51, 65, 85;
+  /* Slate 700 */
+  --background-start-rgb: 248, 250, 252;
+  /* Slate 50 */
+  --background-end-rgb: 255, 255, 255;
+  /* White */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  /* Brand Colors */
+  --primary-teal: #0d9488;
+  /* Teal 600 */
+  --primary-teal-light: #ccfbf1;
+  /* Teal 100 */
+  --secondary-purple: #7c3aed;
+  /* Violet 600 */
+  --secondary-purple-light: #ede9fe;
+  /* Violet 100 */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* Status Colors */
+  --success-green: #10b981;
+  --warning-orange: #f59e0b;
+  --danger-red: #ef4444;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: rgb(var(--foreground-rgb));
+  background: linear-gradient(to bottom,
+      transparent,
+      rgb(var(--background-end-rgb))) rgb(var(--background-start-rgb));
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
 }
