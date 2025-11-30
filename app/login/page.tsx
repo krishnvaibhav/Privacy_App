@@ -7,7 +7,8 @@ import {
     GoogleAuthProvider,
     User
 } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
+import { collection, query, where, getDocs } from "firebase/firestore";
 import { createUserProfile, getUserProfile } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -39,6 +40,8 @@ export default function LoginPage() {
             if (isSignUp) {
                 userCredential = await createUserWithEmailAndPassword(auth, email, password);
                 await createUserProfile(userCredential.user, role, email.split("@")[0], phoneNumber);
+                // Clear any previous user's tokens to prevent false positives
+                localStorage.removeItem("encounterTokens");
                 addToast("Account created successfully!", "success");
             } else {
                 userCredential = await signInWithEmailAndPassword(auth, email, password);
@@ -47,6 +50,63 @@ export default function LoginPage() {
                 if (!profile) {
                     await createUserProfile(userCredential.user, role, email.split("@")[0], phoneNumber || "Not Provided");
                 }
+                // Clear any previous user's tokens to prevent false positives
+                localStorage.removeItem("encounterTokens");
+
+                // Restore tokens from Firestore (Persistence Fix)
+                try {
+                    const targetRole = profile ? profile.role : role;
+                    const constraints = [
+                        where(targetRole === "user" ? "userId" : "providerId", "==", userCredential.user.uid)
+                    ];
+
+                    // Providers only get tokens when they accept a job
+                    if (targetRole === "provider") {
+                        constraints.push(where("status", "==", "accepted"));
+                    }
+
+                    const q = query(collection(db, "bookings"), ...constraints);
+
+                    const snapshot = await getDocs(q);
+
+                    const encryptedTokens: string[] = [];
+                    snapshot.forEach(doc => {
+                        const data = doc.data();
+                        if (data.encounterTokenEncrypted) {
+                            encryptedTokens.push(data.encounterTokenEncrypted);
+                        }
+                    });
+
+                    if (encryptedTokens.length > 0) {
+                        const tokenPromises = encryptedTokens.map(async (encToken) => {
+                            try {
+                                const res = await fetch("/api/retrieveToken", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ encryptedToken: encToken })
+                                });
+                                if (res.ok) {
+                                    const data = await res.json();
+                                    return data.token;
+                                }
+                            } catch (e) {
+                                console.error("Failed to recover token", e);
+                            }
+                            return null;
+                        });
+
+                        const tokens = await Promise.all(tokenPromises);
+                        const validTokens = tokens.filter(t => t !== null) as string[];
+
+                        if (validTokens.length > 0) {
+                            localStorage.setItem("encounterTokens", JSON.stringify(validTokens));
+                            console.log("Restored tokens:", validTokens.length);
+                        }
+                    }
+                } catch (restoreError) {
+                    console.error("Error restoring tokens:", restoreError);
+                }
+
                 addToast("Welcome back!", "success");
             }
             router.push(`/${role}/home`);
@@ -194,17 +254,19 @@ export default function LoginPage() {
                             placeholder="you@example.com"
                         />
                     </div>
-                    <div>
-                        <label className="block text-sm font-medium text-slate-600 mb-1">Phone Number</label>
-                        <input
-                            type="tel"
-                            required={isSignUp}
-                            value={phoneNumber}
-                            onChange={e => setPhoneNumber(e.target.value)}
-                            className="w-full bg-white border border-slate-300 text-slate-900 rounded-xl px-4 py-3 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all"
-                            placeholder="+1 234 567 8900"
-                        />
-                    </div>
+                    {isSignUp && (
+                        <div>
+                            <label className="block text-sm font-medium text-slate-600 mb-1">Phone Number</label>
+                            <input
+                                type="tel"
+                                required={isSignUp}
+                                value={phoneNumber}
+                                onChange={e => setPhoneNumber(e.target.value)}
+                                className="w-full bg-white border border-slate-300 text-slate-900 rounded-xl px-4 py-3 focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all"
+                                placeholder="+1 234 567 8900"
+                            />
+                        </div>
+                    )}
                     <div>
                         <label className="block text-sm font-medium text-slate-600 mb-1">Password</label>
                         <input

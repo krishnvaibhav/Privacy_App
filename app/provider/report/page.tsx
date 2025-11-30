@@ -17,19 +17,65 @@ export default function ReportPositive() {
             const localTokensStr = localStorage.getItem("encounterTokens");
             const localTokens: string[] = localTokensStr ? JSON.parse(localTokensStr) : [];
 
-            if (localTokens.length === 0) {
-                alert("No encounter tokens found on this device.");
-                setLoading(false);
-                return;
-            }
+            // Provider already has plain tokens, so we upload them directly
+            // No need to call API for decryption
+            await import("firebase/firestore").then(async ({ addDoc, collection, serverTimestamp, query, where, getDocs }) => {
+                const { db, auth } = await import("@/lib/firebase");
 
-            await fetch("/api/reportPositive", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ tokens: localTokens }),
+                if (!auth.currentUser) {
+                    throw new Error("User not authenticated");
+                }
+
+                // If no local tokens, try to fetch from accepted bookings (Recovery mechanism)
+                let tokensToReport = [...localTokens];
+
+                if (tokensToReport.length === 0) {
+                    const q = query(
+                        collection(db, "bookings"),
+                        where("providerId", "==", auth.currentUser.uid),
+                        where("status", "==", "accepted")
+                    );
+                    const snapshot = await getDocs(q);
+
+                    const encryptedTokens: string[] = [];
+                    snapshot.forEach(doc => {
+                        const data = doc.data();
+                        if (data.encounterTokenEncrypted) {
+                            encryptedTokens.push(data.encounterTokenEncrypted);
+                        }
+                    });
+
+                    if (encryptedTokens.length > 0) {
+                        const res = await fetch("/api/reportPositive", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ encryptedTokens }),
+                        });
+
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.tokens) {
+                                tokensToReport = data.tokens;
+                            }
+                        }
+                    }
+                }
+
+                if (tokensToReport.length === 0) {
+                    alert("No interactions found to report.");
+                    return;
+                }
+
+                await addDoc(collection(db, "exposureTokens"), {
+                    tokens: tokensToReport,
+                    reportedAt: serverTimestamp(),
+                    reportDate: new Date().toISOString().split('T')[0],
+                    reporterId: auth.currentUser.uid,
+                    role: "provider"
+                });
             });
 
-            alert("Report submitted successfully.");
+            alert("Report submitted successfully. Alerts sent anonymously.");
             router.push("/provider/home");
         } catch (e) {
             console.error(e);

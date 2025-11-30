@@ -10,6 +10,8 @@ import Link from "next/link";
 import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 
+import TokenSync from "@/components/TokenSync";
+
 export default function ProviderHome() {
     const [jobs, setJobs] = useState<Booking[]>([]);
     const router = useRouter();
@@ -30,6 +32,7 @@ export default function ProviderHome() {
 
     return (
         <ProtectedRoute allowedRoles={["provider"]}>
+            <TokenSync role="provider" />
             <div className="min-h-screen bg-slate-50 text-slate-900 selection:bg-purple-100 selection:text-purple-900 relative overflow-hidden">
                 {/* Background Blobs */}
                 <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">

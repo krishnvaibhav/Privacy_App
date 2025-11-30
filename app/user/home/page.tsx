@@ -11,6 +11,8 @@ import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
 
+import TokenSync from "@/components/TokenSync";
+
 export default function UserHome() {
     const [bookings, setBookings] = useState<Booking[]>([]);
     const router = useRouter();
@@ -38,6 +40,7 @@ export default function UserHome() {
 
     return (
         <ProtectedRoute allowedRoles={["user"]}>
+            <TokenSync role="user" />
             <div className="min-h-screen bg-slate-50 text-slate-900 selection:bg-teal-100 selection:text-teal-900 relative overflow-hidden">
                 {/* Background Blobs */}
                 <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
